@@ -3,6 +3,38 @@ import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// Zod 3's .partial() left an absent key absent even when the field had a
+// .default(). Zod 4 applies defaults inside .optional(), so a PATCH body like
+// {name} would come back with every defaulted sibling (domains: [], status,
+// branding...) filled in and overwrite stored values. This restores the zod-3
+// semantics: top-level keys are optional with their own default stripped;
+// a key that IS present still gets its nested defaults.
+type StripDefault<T> = T extends z.ZodDefault<infer I extends z.ZodType>
+  ? I
+  : T extends z.ZodPrefault<infer I extends z.ZodType>
+    ? I
+    : T;
+export function partialWithoutDefaults<S extends z.ZodRawShape>(schema: z.ZodObject<S>) {
+  const shape: Record<string, z.ZodType> = {};
+  const stripDefault = (s: z.ZodType): z.ZodType =>
+    s instanceof z.ZodDefault || s instanceof z.ZodPrefault ? (s.unwrap() as z.ZodType) : s;
+  for (const [key, field] of Object.entries(schema.shape)) {
+    let inner = field as z.ZodType;
+    if (inner instanceof z.ZodPipe) {
+      // e.g. z.array(...).default([]).transform(fn): the default sits on the
+      // pipe's input side; rebuild the pipe without it.
+      const stripped = stripDefault(inner.in as z.ZodType);
+      if (stripped !== inner.in) inner = stripped.pipe(inner.out as z.ZodType);
+    } else {
+      inner = stripDefault(inner);
+    }
+    shape[key] = inner.optional();
+  }
+  return z.object(shape) as unknown as z.ZodObject<{
+    [K in keyof S]: z.ZodOptional<StripDefault<S[K]> & z.ZodType>;
+  }>;
+}
+
 // ── Multi-tenancy ────────────────────────────────────────────────
 export const brandingSchema = z.object({
   appName: z.string().default("Abraj Quiz"),
@@ -22,7 +54,7 @@ export const brandingSchema = z.object({
       primary: z.string().default("hsl(184, 100%, 47%)"),
       secondary: z.string().default("hsl(184, 85%, 35%)"),
     })
-    .default({}),
+    .prefault({}),
   pdf: z
     .object({
       headerText: z.string().default("ABRAJ QUIZ COMPLETE REPORT"),
@@ -30,7 +62,7 @@ export const brandingSchema = z.object({
       footerTagline: z.string().default("Enhancing Education Through Interactive Technology"),
       primaryColor: z.array(z.number()).length(3).default([1, 158, 189]),
     })
-    .default({}),
+    .prefault({}),
   emailFromName: z.string().default(""),
 });
 export type TenantBranding = z.infer<typeof brandingSchema>;
@@ -57,12 +89,14 @@ export const insertTenantSchema = z.object({
   slug: z.string().min(1).regex(/^[a-z0-9-]+$/, "Slug must be lowercase letters, digits, hyphens"),
   name: z.string().min(1),
   domains: z.array(z.string()).default([]),
-  branding: brandingSchema.partial().default({}),
-  features: featuresSchema.partial().default({}),
+  branding: partialWithoutDefaults(brandingSchema).prefault({}),
+  features: partialWithoutDefaults(featuresSchema).prefault({}),
   status: z.enum(["active", "suspended"]).default("active"),
 });
 export type Tenant = typeof tenants.$inferSelect;
 export type InsertTenant = z.infer<typeof insertTenantSchema>;
+// PATCH body: absent keys stay absent (see partialWithoutDefaults).
+export const updateTenantSchema = partialWithoutDefaults(insertTenantSchema);
 
 export const users = pgTable(
   "users",
@@ -271,7 +305,7 @@ export const insertQuizSchema = createInsertSchema(quizzes).pick({
   description: z.string().optional(),
   background: z.string().default("classroom"), // Can store theme name or base64 data URL
   isPublic: z.boolean().default(true),
-  theme: z.record(z.any()).optional(),
+  theme: z.record(z.string(), z.any()).optional(),
 });
 
 export const insertGameSchema = createInsertSchema(games).pick({
@@ -464,7 +498,7 @@ export const quizDraftSchema = z
     // express JSON body limit is the real ceiling.
     background: z.string().default("classroom"),
     isPublic: z.boolean().default(true),
-    theme: z.record(z.any()).optional(), // matches insertQuizSchema's theme
+    theme: z.record(z.string(), z.any()).optional(), // matches insertQuizSchema's theme
     questions: z.array(draftQuestionSchema).max(100).default([]),
   })
   .strip();

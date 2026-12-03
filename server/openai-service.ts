@@ -81,7 +81,7 @@ export function parseGeneratedQuiz(raw: unknown):
   | { ok: false; errors: string } {
   const result = generatedQuizSchema.safeParse(raw);
   if (result.success) return { ok: true, data: result.data };
-  const errors = result.error.errors
+  const errors = result.error.issues
     .map((e) => `${e.path.join(".") || "(root)"}: ${e.message}`)
     .join("; ");
   return { ok: false, errors };
@@ -92,7 +92,7 @@ export function parseExtractedQuiz(raw: unknown):
   | { ok: false; errors: string } {
   const result = extractedQuizSchema.safeParse(raw);
   if (result.success) return { ok: true, data: result.data };
-  const errors = result.error.errors
+  const errors = result.error.issues
     .map((e) => `${e.path.join(".") || "(root)"}: ${e.message}`)
     .join("; ");
   return { ok: false, errors };

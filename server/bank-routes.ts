@@ -1,6 +1,6 @@
 import type { Express } from "express";
 import { z } from "zod";
-import { insertBankQuestionSchema, MAX_BANK_BULK_ITEMS } from "@shared/schema";
+import { insertBankQuestionSchema, MAX_BANK_BULK_ITEMS, partialWithoutDefaults } from "@shared/schema";
 import type { IStorage, StorageCtx } from "./storage";
 import { captureError } from "./instrument";
 import { logAudit, AUDIT_ACTIONS } from "./audit";
@@ -25,7 +25,9 @@ const listQuerySchema = z.object({
 // Subject override: present-but-empty means "clear it" (null); absent means
 // "leave unchanged" — the insert schema's empty→undefined transform would
 // silently no-op a clear.
-const updateBankQuestionSchema = insertBankQuestionSchema.partial().extend({
+// partialWithoutDefaults (not .partial()): under zod 4 .partial() would apply
+// tags' default([]) and wipe stored tags on every PUT that omits them.
+const updateBankQuestionSchema = partialWithoutDefaults(insertBankQuestionSchema).extend({
   subject: z
     .string()
     .trim()
@@ -46,7 +48,7 @@ export function registerBankRoutes(app: Express, { storage, requireAuth, tctx }:
     try {
       const parsed = listQuerySchema.safeParse(req.query);
       if (!parsed.success) {
-        return res.status(400).json({ message: "Invalid query", errors: parsed.error.errors });
+        return res.status(400).json({ message: "Invalid query", errors: parsed.error.issues });
       }
       const rows = await storage.getBankQuestions(tctx(req), {
         search: parsed.data.search,
@@ -74,7 +76,7 @@ export function registerBankRoutes(app: Express, { storage, requireAuth, tctx }:
     try {
       const validation = insertBankQuestionSchema.safeParse(req.body);
       if (!validation.success) {
-        return res.status(400).json({ message: "Invalid bank question", errors: validation.error.errors });
+        return res.status(400).json({ message: "Invalid bank question", errors: validation.error.issues });
       }
       const row = await storage.createBankQuestion(tctx(req), {
         ...validation.data,
@@ -100,7 +102,7 @@ export function registerBankRoutes(app: Express, { storage, requireAuth, tctx }:
       for (let i = 0; i < items.length; i++) {
         const parsed = insertBankQuestionSchema.safeParse(items[i]);
         if (!parsed.success) {
-          return res.status(400).json({ message: "Invalid bank question", index: i, errors: parsed.error.errors });
+          return res.status(400).json({ message: "Invalid bank question", index: i, errors: parsed.error.issues });
         }
         validated.push(parsed.data);
       }
@@ -126,7 +128,7 @@ export function registerBankRoutes(app: Express, { storage, requireAuth, tctx }:
       if (id === null) return res.status(400).json({ message: "Invalid question id" });
       const validation = updateBankQuestionSchema.safeParse(req.body);
       if (!validation.success) {
-        return res.status(400).json({ message: "Invalid bank question", errors: validation.error.errors });
+        return res.status(400).json({ message: "Invalid bank question", errors: validation.error.issues });
       }
       const row = await storage.updateBankQuestion(tctx(req), id, validation.data);
       if (!row) return res.status(404).json({ message: "Bank question not found" });

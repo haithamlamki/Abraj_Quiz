@@ -83,7 +83,7 @@ export function registerVersionRoutes(app: Express, { storage, requireAuth, tctx
       if (!quiz) return;
       const validation = quizDraftSchema.safeParse(req.body);
       if (!validation.success) {
-        return res.status(400).json({ message: "Invalid draft payload", errors: validation.error.errors });
+        return res.status(400).json({ message: "Invalid draft payload", errors: validation.error.issues });
       }
       const draft = await storage.upsertQuizDraft(tctx(req), quiz.id, validation.data);
       res.json({ updatedAt: draft.updatedAt });
