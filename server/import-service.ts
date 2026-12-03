@@ -207,7 +207,7 @@ export function rowsToBankItems(
     } else {
       errors.push({
         row: displayRow,
-        message: parsed.error.errors.map((e) => e.message).join("; "),
+        message: parsed.error.issues.map((e) => e.message).join("; "),
       });
     }
   }

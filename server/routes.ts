@@ -197,7 +197,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const validation = insertUserSchema.safeParse(req.body);
       if (!validation.success) {
-        return res.status(400).json({ message: "Invalid user data", errors: validation.error.errors });
+        return res.status(400).json({ message: "Invalid user data", errors: validation.error.issues });
       }
 
       const { username, password } = validation.data;
@@ -525,7 +525,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const parsed = generateBackgroundBodySchema.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid request" });
+        return res.status(400).json({ message: parsed.error.issues[0]?.message || "Invalid request" });
       }
 
       const png = await generateBackgroundImage(parsed.data);
@@ -566,13 +566,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const validation = insertQuizSchema.safeParse(req.body);
       if (!validation.success) {
-        return res.status(400).json({ message: "Invalid quiz data", errors: validation.error.errors });
+        return res.status(400).json({ message: "Invalid quiz data", errors: validation.error.issues });
       }
 
       // Validate questions format
       const questionsValidation = quizQuestionsSchema.safeParse(validation.data.questions);
       if (!questionsValidation.success) {
-        return res.status(400).json({ message: "Invalid questions format", errors: questionsValidation.error.errors });
+        return res.status(400).json({ message: "Invalid questions format", errors: questionsValidation.error.issues });
       }
 
       const quiz = await storage.createQuiz(tctx(req), {
@@ -620,13 +620,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const validation = insertQuizSchema.safeParse(req.body);
       if (!validation.success) {
-        return res.status(400).json({ message: "Invalid quiz data", errors: validation.error.errors });
+        return res.status(400).json({ message: "Invalid quiz data", errors: validation.error.issues });
       }
 
       // Validate questions format
       const questionsValidation = quizQuestionsSchema.safeParse(validation.data.questions);
       if (!questionsValidation.success) {
-        return res.status(400).json({ message: "Invalid questions format", errors: questionsValidation.error.errors });
+        return res.status(400).json({ message: "Invalid questions format", errors: questionsValidation.error.issues });
       }
 
       // Versioned save: banks the previous row state into quiz_versions, deletes
@@ -951,7 +951,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const submission = answerSubmissionSchema.safeParse(req.body);
       if (!submission.success) {
-        return res.status(400).json({ message: "Invalid answer submission", errors: submission.error.errors });
+        return res.status(400).json({ message: "Invalid answer submission", errors: submission.error.issues });
       }
       const { playerName, questionIndex, selectedAnswer } = submission.data;
 

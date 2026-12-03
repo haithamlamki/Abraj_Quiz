@@ -1,7 +1,7 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { storage as defaultStorage, SYSTEM_CTX, type IStorage } from "./storage";
-import { insertTenantSchema } from "@shared/schema";
+import { insertTenantSchema, updateTenantSchema } from "@shared/schema";
 import { tenantCache as defaultTenantCache } from "./tenant-cache";
 import { captureError } from "./instrument";
 import { logAudit, AUDIT_ACTIONS } from "./audit";
@@ -54,7 +54,7 @@ export function registerAdminRoutes(app: Express, deps: AdminRouteDeps = { stora
     try {
       const validation = insertTenantSchema.safeParse(req.body);
       if (!validation.success) {
-        return res.status(400).json({ message: "Invalid tenant data", errors: validation.error.errors });
+        return res.status(400).json({ message: "Invalid tenant data", errors: validation.error.issues });
       }
       const tenant = await storage.createTenant(SYSTEM_CTX, validation.data);
       await tenantCache.refresh();
@@ -77,9 +77,9 @@ export function registerAdminRoutes(app: Express, deps: AdminRouteDeps = { stora
       if (!id.success) {
         return res.status(400).json({ message: "Invalid tenant id" });
       }
-      const validation = insertTenantSchema.partial().safeParse(req.body);
+      const validation = updateTenantSchema.safeParse(req.body);
       if (!validation.success) {
-        return res.status(400).json({ message: "Invalid tenant data", errors: validation.error.errors });
+        return res.status(400).json({ message: "Invalid tenant data", errors: validation.error.issues });
       }
       const tenant = await storage.updateTenant(SYSTEM_CTX, id.data, validation.data);
       if (!tenant) {
@@ -113,7 +113,7 @@ export function registerAdminRoutes(app: Express, deps: AdminRouteDeps = { stora
     try {
       const q = auditQuerySchema.safeParse(req.query);
       if (!q.success) {
-        return res.status(400).json({ message: "Invalid audit query", errors: q.error.errors });
+        return res.status(400).json({ message: "Invalid audit query", errors: q.error.issues });
       }
       res.json(await storage.listAuditEvents(SYSTEM_CTX, q.data));
     } catch (error) {

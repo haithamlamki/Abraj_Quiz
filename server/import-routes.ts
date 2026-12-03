@@ -84,7 +84,7 @@ export function registerImportRoutes(app: Express, deps: ImportRouteDeps): void 
       if (!req.file) return res.status(400).json({ message: "No file uploaded" });
       const parsedDefaults = defaultsSchema.safeParse(req.body ?? {});
       if (!parsedDefaults.success) {
-        return res.status(400).json({ message: "Invalid defaults", errors: parsedDefaults.error.errors });
+        return res.status(400).json({ message: "Invalid defaults", errors: parsedDefaults.error.issues });
       }
       const defaults = {
         subject: parsedDefaults.data.defaultSubject,
@@ -149,7 +149,7 @@ export function registerImportRoutes(app: Express, deps: ImportRouteDeps): void 
           tags: defaults.tags.length > 0 ? defaults.tags : quiz.tags,
         });
         if (parsed.success) valid.push(parsed.data);
-        else errors.push({ row: i + 1, message: parsed.error.errors.map((e) => e.message).join("; ") });
+        else errors.push({ row: i + 1, message: parsed.error.issues.map((e) => e.message).join("; ") });
       });
       return res.json({
         source: "ai",
